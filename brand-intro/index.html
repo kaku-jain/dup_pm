@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DUPLICA — Brand Intro</title>
+<style>
+  @font-face { font-family: "Archivo"; src: url("archivo-wdth.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --green: #355E3B; --cream: #F8E7D1; }
+  html, body { margin: 0; height: 100%; background: #1d2a1f; }
+  body { display: grid; place-items: center; }
+  #stage { width: 1920px; height: 1080px; position: relative; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 50%, #3f6c46 0%, var(--green) 55%, #2c4f31 100%);
+    transform-origin: 0 0; }
+  #world { position: absolute; inset: 0; }
+  #group { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: 64px; }
+  #mark { width: 230px; height: 230px; flex: none; }
+  #word { display: flex; font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 125%;
+    font-size: 168px; line-height: 1; color: var(--cream); letter-spacing: 0.01em; }
+  #word .m { display: inline-block; overflow: hidden; padding: 0.06em 0 0.02em; }
+  #word .l { display: inline-block; }
+  #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(248,231,209,.35), rgba(248,231,209,0) 45%); }
+  #replay { position: fixed; bottom: 16px; right: 16px; font: 600 14px system-ui; padding: 8px 14px;
+    border-radius: 8px; border: 0; background: var(--cream); color: var(--green); cursor: pointer; }
+  body.capture #replay { display: none; }
+  body.capture { background: none; display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="world">
+    <div id="flash"></div>
+    <div id="group">
+      <svg id="mark" viewBox="260 260 480 480" aria-label="Duplica mark">
+        <defs>
+          <clipPath id="box"><rect x="355" y="355" width="291" height="289"/></clipPath>
+        </defs>
+        <g id="tile">
+          <path fill="#F8E7D1" d="M260 365 Q260 355 267 348 L348 267 Q355 260 365 260 L645 260 A95 95 0 0 1 740 355 L740 640 Q740 650 733 657 L657 733 Q650 740 640 740 L264 740 Q260 740 260 736 Z"/>
+          <g clip-path="url(#box)">
+            <path id="arrow" fill="#355E3B" d="M359 355 L598 355 A47 47 0 0 1 645 402 L645 639 Q645 643 641 643 L552 643 Q548 643 548 639 L548 534 Q548 523 540 531 L428 643 L359 643 Q355 643 355 639 L355 580 L467 468 Q476 455 464 452 L359 452 Q355 452 355 448 L355 359 Q355 355 359 355 Z"/>
+          </g>
+        </g>
+      </svg>
+      <div id="word"></div>
+    </div>
+  </div>
+</div>
+<button id="replay">Replay</button>
+<script>
+const DURATION = 4.0;
+const word = document.getElementById('word');
+const letters = [...'DUPLICA'].map(ch => {
+  const m = document.createElement('span'); m.className = 'm';
+  const l = document.createElement('span'); l.className = 'l'; l.textContent = ch;
+  m.appendChild(l); word.appendChild(m); return l;
+});
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+const easeInOutCubic = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const easeOutBack = (x, s = 1.7) => 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2);
+const easeOutExpo = x => x === 1 ? 1 : 1 - Math.pow(2, -10 * x);
+
+let groupW = 0, markW = 230;
+function measure() { groupW = $('group').getBoundingClientRect().width / currentScale; }
+let currentScale = 1;
+
+function render(t) {
+  // 1. Tile pops in (0 – 0.6s)
+  const pIn = prog(t, 0.0, 0.6);
+  const s = pIn === 0 ? 0 : easeOutBack(pIn, 2.0);
+  const rot = (1 - easeOutCubic(pIn)) * -90;
+  // 2. Arrow shoots into the tile (0.45 – 1.0s)
+  const pA = easeOutExpo(prog(t, 0.45, 1.0));
+  const off = (1 - pA) * 300;
+  $('arrow').setAttribute('transform', `translate(${-off} ${off})`);
+  // impact bump when arrow lands
+  const pB = prog(t, 0.85, 1.25);
+  const bump = 1 + Math.sin(pB * Math.PI) * 0.07;
+  $('mark').style.transform = `scale(${s * bump}) rotate(${rot}deg)`;
+  $('flash').style.opacity = (Math.sin(prog(t, 0.85, 1.5) * Math.PI) * 0.9).toFixed(3);
+  // 3. Mark slides left, wordmark rises in (1.2 – 2.2s)
+  const pS = easeInOutCubic(prog(t, 1.2, 1.9));
+  const centerOnMark = -markW / 2;            // group shifted so mark sits at screen centre
+  const centerOnGroup = -groupW / 2;          // final lock-up centred
+  const x = centerOnMark + (centerOnGroup - centerOnMark) * pS;
+  // slow push-in across the whole piece
+  const push = 1 + 0.035 * easeInOutCubic(prog(t, 1.2, DURATION));
+  $('group').style.transform = `translate(${x}px, -50%)`;
+  $('world').style.transform = `scale(${push})`;
+  $('world').style.transformOrigin = '50% 50%';
+  letters.forEach((l, i) => {
+    const p = easeOutCubic(prog(t, 1.35 + i * 0.06, 1.95 + i * 0.06));
+    l.style.transform = `translateY(${(1 - p) * 110}%)`;
+  });
+}
+
+function fit() {
+  if (document.body.classList.contains('capture')) return;
+  currentScale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const st = $('stage');
+  st.style.transform = `scale(${currentScale})`;
+  st.style.marginRight = `${1920 * (currentScale - 1)}px`;
+  st.style.marginBottom = `${1080 * (currentScale - 1)}px`;
+}
+
+let start = null;
+function loop(now) {
+  if (start === null) start = now;
+  const t = (now - start) / 1000;
+  render(Math.min(t, DURATION));
+  if (t < DURATION + 1.5) requestAnimationFrame(loop);
+}
+function play() { start = null; requestAnimationFrame(loop); }
+
+document.fonts.ready.then(() => {
+  if (location.hash === '#capture') { document.body.classList.add('capture'); currentScale = 1; }
+  fit(); measure(); window.__ready = true;
+  if (location.hash !== '#capture') play();
+});
+addEventListener('resize', () => { fit(); });
+$('replay').onclick = play;
+window.render = render; window.DURATION = DURATION;
+</script>
+</body>
+</html>
